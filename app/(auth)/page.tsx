@@ -14,6 +14,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import Link from 'next/link';
+import { DownloadEvidenButton } from '@/components/DownloadEvidenButton';
 import { clsx } from 'clsx';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -196,6 +197,7 @@ export default function DashboardPage() {
             <span className="text-xs font-black text-[#1A1C1E]">Tahun</span>
             <span className="text-xs font-black text-[#1E3A8A]">{year}</span>
           </div>
+          <DownloadEvidenButton />
         </div>
       </div>
 
