@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { createClient } from '@/lib/supabase/client';
 
 interface Message {
@@ -26,57 +28,6 @@ const DEFAULT_WELCOME: Message = {
     'Halo! Saya SIDOKU AI, asisten panduan fitur aplikasi SIDOKU Kecamatan Bandung Kidul. Tanyakan menu atau fitur yang ingin Anda cari, saya akan langsung memandu Anda!',
   timestamp: '',
 };
-
-// Fungsi helper untuk merender teks tebal bersih dan tombol navigasi link langsung
-function renderCleanText(text: string) {
-  const lines = text.split('\n');
-  return lines.map((line, lineIdx) => {
-    // Regex memisahkan [Label](URL), **bold**, dan *italic*
-    const parts = line.split(/(\[.*?\]\(.*?\)|\*\*.*?\*\*|\*.*?\*)/g);
-    return (
-      <span key={lineIdx} className={lineIdx > 0 ? 'block mt-1.5' : 'block'}>
-        {parts.map((part, partIdx) => {
-          // Format Link tombol: [Label](URL)
-          const linkMatch = part.match(/^\[(.*?)\]\((.*?)\)$/);
-          if (linkMatch) {
-            const [, label, href] = linkMatch;
-            return (
-              <span key={partIdx} className="block my-2">
-                <Link
-                  href={href}
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-gov-navy hover:bg-gov-blue text-white text-xs font-semibold rounded-xl shadow-xs transition hover:shadow-md transform hover:-translate-y-0.5 border border-white/10"
-                >
-                  <span>{label}</span>
-                  <span className="text-amber-300 font-bold">{'\u2192'}</span>
-                </Link>
-              </span>
-            );
-          }
-
-          // Format Tebal: **text**
-          if (part.startsWith('**') && part.endsWith('**')) {
-            return (
-              <strong key={partIdx} className="font-bold text-gov-navy">
-                {part.slice(2, -2)}
-              </strong>
-            );
-          }
-
-          // Format Miring: *text*
-          if (part.startsWith('*') && part.endsWith('*')) {
-            return (
-              <span key={partIdx} className="font-semibold text-gov-text">
-                {part.slice(1, -1)}
-              </span>
-            );
-          }
-
-          return part;
-        })}
-      </span>
-    );
-  });
-}
 
 export default function ChatBot() {
   const [isOpen, setIsOpen] = useState(false);
@@ -225,7 +176,7 @@ export default function ChatBot() {
         const cancelMessage: Message = {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: 'â¹ï¸ *(Respons dibatalkan oleh pengguna)*',
+          content: '⹏️ *(Respons dibatalkan oleh pengguna)*',
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         };
         saveMemory([...updated, cancelMessage]);
@@ -234,7 +185,7 @@ export default function ChatBot() {
         const errorMessage: Message = {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: `âš ï¸ **Kendala koneksi:** ${errMsg}`,
+          content: `⚠️ **Kendala koneksi:** ${errMsg}`,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         };
         saveMemory([...updated, errorMessage]);
@@ -311,7 +262,7 @@ export default function ChatBot() {
       {/* Pop-up Window Chatbot */}
       {isOpen && (
         <div className="fixed bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[420px] max-h-[600px] h-[78vh] bg-white rounded-2xl shadow-2xl border border-gov-border flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200">
-          
+
           {/* Header Pop-up */}
           <div className="bg-gov-navy text-white px-4 py-3.5 flex items-center justify-between border-b border-white/10 flex-shrink-0">
             <div className="flex items-center gap-2.5">
@@ -389,7 +340,68 @@ export default function ChatBot() {
                     }`}
                   >
                     <div className="font-sans leading-relaxed">
-                      {renderCleanText(m.content)}
+                      {isUser ? (
+                        // Pesan user — plain text biasa
+                        <span>{m.content}</span>
+                      ) : (
+                        // Pesan AI — render markdown lengkap (bold, list, tabel, link)
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            // Link → tombol navigasi bergaya
+                            a: ({ href, children }) => (
+                              <span className="block my-2">
+                                <Link
+                                  href={href || '#'}
+                                  className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-gov-navy hover:bg-gov-blue text-white text-xs font-semibold rounded-xl shadow-xs transition hover:shadow-md transform hover:-translate-y-0.5 border border-white/10"
+                                >
+                                  <span>{children}</span>
+                                  <span className="text-amber-300 font-bold">→</span>
+                                </Link>
+                              </span>
+                            ),
+                            // Bold
+                            strong: ({ children }) => (
+                              <strong className="font-bold text-gov-navy">{children}</strong>
+                            ),
+                            // Tabel
+                            table: ({ children }) => (
+                              <div className="overflow-x-auto my-2 rounded-lg border border-gov-border">
+                                <table className="text-xs border-collapse w-full">{children}</table>
+                              </div>
+                            ),
+                            thead: ({ children }) => (
+                              <thead className="bg-gov-surface">{children}</thead>
+                            ),
+                            th: ({ children }) => (
+                              <th className="border border-gov-border px-2.5 py-1.5 text-left font-semibold text-gov-navy">{children}</th>
+                            ),
+                            td: ({ children }) => (
+                              <td className="border border-gov-border px-2.5 py-1.5 text-gov-text">{children}</td>
+                            ),
+                            // Paragraf
+                            p: ({ children }) => (
+                              <p className="mb-1.5 last:mb-0">{children}</p>
+                            ),
+                            // List
+                            ul: ({ children }) => (
+                              <ul className="list-disc list-inside space-y-0.5 my-1 text-gov-text">{children}</ul>
+                            ),
+                            ol: ({ children }) => (
+                              <ol className="list-decimal list-inside space-y-0.5 my-1 text-gov-text">{children}</ol>
+                            ),
+                            li: ({ children }) => (
+                              <li className="leading-relaxed">{children}</li>
+                            ),
+                            // Kode inline
+                            code: ({ children }) => (
+                              <code className="bg-gov-surface px-1 py-0.5 rounded text-[11px] font-mono text-gov-navy">{children}</code>
+                            ),
+                          }}
+                        >
+                          {m.content}
+                        </ReactMarkdown>
+                      )}
                     </div>
 
                     <div
@@ -408,7 +420,7 @@ export default function ChatBot() {
                           title="Salin jawaban"
                         >
                           {copiedId === m.id ? (
-                            <span className="text-emerald-600 font-semibold">Tersalin âœ“</span>
+                            <span className="text-emerald-600 font-semibold">Tersalin ✓</span>
                           ) : (
                             <span>Salin</span>
                           )}
@@ -442,7 +454,7 @@ export default function ChatBot() {
 
           {/* Area Input & Tombol Cancel */}
           <div className="p-3 bg-white border-t border-gov-border flex-shrink-0">
-            {/* Saran Pertanyaan yang Selalu Refresh Sesuai Topik (ala Gemini) */}
+            {/* Saran Pertanyaan */}
             {!loading && suggestions.length > 0 && (
               <div className="mb-2.5">
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -452,14 +464,15 @@ export default function ChatBot() {
                       onClick={() => handleSendMessage(item)}
                       className="inline-flex items-center gap-1.5 px-3 py-1 bg-gov-surface hover:bg-gov-light text-gov-navy border border-gov-border hover:border-gov-blue/40 text-[11px] font-medium rounded-full whitespace-nowrap transition shadow-2xs hover:shadow-xs flex-shrink-0"
                     >
-                      <span className="text-amber-500 text-xs">{'\u2728'}</span>
+                      <span className="text-amber-500 text-xs">✨</span>
                       <span>{item}</span>
                     </button>
                   ))}
                 </div>
               </div>
             )}
-            {/* Tombol Cancel / Batal yang muncul saat AI sedang menjawab (ala Gemini) */}
+
+            {/* Tombol Cancel saat AI menjawab */}
             {loading && (
               <div className="flex justify-center mb-2">
                 <button
@@ -504,6 +517,8 @@ export default function ChatBot() {
           </div>
         </div>
       )}
+
+      {/* Modal Konfirmasi Hapus */}
       {showClearConfirm && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowClearConfirm(false)} />
