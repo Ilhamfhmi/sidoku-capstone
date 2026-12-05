@@ -9,6 +9,14 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        'gov-navy': '#1e3a5f',
+        'gov-blue': '#1d4ed8',
+        'gov-sky': '#0ea5e9',
+        'gov-text': '#1e293b',
+        'gov-muted': '#64748b',
+        'gov-border': '#e2e8f0',
+        'gov-surface': '#f8fafc',
+        'gov-light': '#f1f5f9',
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

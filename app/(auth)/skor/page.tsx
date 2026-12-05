@@ -409,7 +409,7 @@ export default function SkorPage() {
                     <span className={clsx('w-1.5 h-1.5 rounded-full', T.dot)} />
                     <span className="font-medium">{u.unit_kode}</span>
                     <span className={clsx('text-xs tabular-nums', isActive ? 'text-slate-300' : 'text-slate-400')}>
-                      {u.skor}%
+                      {u.skor}
                     </span>
                   </button>
                 )
@@ -537,11 +537,9 @@ export default function SkorPage() {
                               <div className="flex items-center gap-2 flex-wrap">
                                 <p className="text-sm font-medium text-slate-900 truncate">{a.aspek_nama}</p>
                                 <TierBadge status={a.status} />
-                                {a.bobot !== 1 && (
-                                  <span className="text-[11px] text-[#1E3A8A] font-medium bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
-                                    bobot ×{a.bobot}
-                                  </span>
-                                )}
+                                <span className="text-[11px] text-[#1E3A8A] font-medium bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">
+                                  bobot {a.bobot}%
+                                </span>
                               </div>
                               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
                                 {a.completed_items} dari {a.total_items} item terpenuhi

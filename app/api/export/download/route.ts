@@ -9,6 +9,7 @@ export async function GET(request: NextRequest) {
   let query = supabase
     .from('audit_documents')
     .select('unit, category_code, category_name, item_code, nama_eviden, file_url, file_urls, status')
+    .order('item_code', { ascending: true })
 
   if (unitFilter) {
     query = query.eq('unit', unitFilter)
@@ -18,13 +19,16 @@ export async function GET(request: NextRequest) {
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
+  // Sort by item_code secara natural (01, 02, 03... bukan acak)
+  const sorted = (documents || []).sort((a, b) => a.item_code.localeCompare(b.item_code, undefined, { numeric: true, sensitivity: 'base' }))
+
   const zip = new JSZip()
   const tanggal = new Date().toISOString().split('T')[0]
 
-  for (const doc of documents || []) {
+  for (const doc of sorted) {
     const unitNama = doc.unit || 'Unknown'
     const aspekNama = `${doc.category_code} - ${doc.category_name}`
-    const butirNama = doc.nama_eviden || doc.item_code || 'unknown'
+    const butirNama = `${doc.item_code} - ${doc.nama_eviden || doc.item_code}`
     const folderPath = `${unitNama}/${aspekNama}/${butirNama}`
 
     const fileUrls: string[] = []
@@ -34,15 +38,20 @@ export async function GET(request: NextRequest) {
       fileUrls.push(doc.file_url)
     }
 
-    for (const url of fileUrls) {
-      try {
-        const res = await fetch(url)
-        if (!res.ok) continue
-        const buffer = await res.arrayBuffer()
-        const filename = decodeURIComponent(url.split('/').pop()?.split('?')[0] || 'file')
-        zip.folder(folderPath)?.file(filename, buffer)
-      } catch (e) {
-        console.error(`Gagal fetch: ${url}`, e)
+    if (fileUrls.length === 0) {
+      const placeholder = 'Butir ini belum ada file yang diunggah.\nKode: ' + doc.item_code + '\nNama: ' + (doc.nama_eviden || doc.item_code);
+      zip.folder(folderPath)?.file('[BELUM_DIUNGGAH].txt', placeholder);
+    } else {
+      for (const url of fileUrls) {
+        try {
+          const res = await fetch(url)
+          if (!res.ok) continue
+          const buffer = await res.arrayBuffer()
+          const filename = decodeURIComponent(url.split('/').pop()?.split('?')[0] || 'file')
+          zip.folder(folderPath)?.file(filename, buffer)
+        } catch (e) {
+          console.error(`Gagal fetch: ${url}`, e)
+        }
       }
     }
   }

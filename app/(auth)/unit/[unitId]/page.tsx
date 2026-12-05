@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import {
   Upload, Eye, Search, ChevronRight, ChevronDown, Loader2, RefreshCcw,
@@ -109,6 +109,7 @@ export default function UnitPage() {
   const { unitId } = useParams<{ unitId: string }>();
   const unitLabel = unitId === 'UP' ? 'Unit Pengolah (UP)' : 'Unit Kearsipan (UK)';
   const CATEGORIES = unitId === 'UP' ? UP_CATEGORIES : UK_CATEGORIES;
+  const searchParams = useSearchParams();
 
   const [items, setItems]                       = useState<AuditDocument[]>([]);
   const [loading, setLoading]                   = useState(true);
@@ -181,6 +182,13 @@ export default function UnitPage() {
   };
   useEffect(() => { fetchData(); }, [unitId]);
   useEffect(() => {
+    const cat = searchParams.get('cat');
+    if (cat && CATEGORIES.some(c => c.code === cat)) {
+      setSelectedCatCode(cat);
+      setExpandedCats(new Set([cat]));
+    }
+  }, [searchParams, unitId]);
+  useEffect(() => {
     try { setTreeCollapsed(localStorage.getItem('sidoku_tree_collapsed') === '1'); } catch {}
   }, []);
 
@@ -223,7 +231,7 @@ export default function UnitPage() {
 
   function notify(msg: string) { setShowNotification(msg); setTimeout(() => setShowNotification(null), 3000); }
   function toggleCat(code: string) {
-    setExpandedCats(prev => { const next = new Set(prev); next.has(code) ? next.delete(code) : next.add(code); return next; });
+    setExpandedCats(prev => prev.has(code) ? new Set() : new Set([code]));
   }
   function selectCat(code: string) {
     setSelectedCatCode(code); setSelectedItem(null); setShowUploadPanel(false); setViewItemId(null);
@@ -459,13 +467,15 @@ export default function UnitPage() {
                 <span className="text-[10px] font-black truncate leading-tight flex-1">{group.code} {group.name}</span>
                 <span className={clsx('text-[9px] font-black flex-shrink-0', isActive ? 'text-white/70' : catStatusColor(pct))}>{pct}%</span>
               </button>
-              {isExpanded && (
-                <div className="ml-5 mb-1 space-y-0.5">
+              <div className={clsx('ml-5 space-y-0.5 overflow-hidden transition-all duration-300 ease-in-out', isExpanded ? 'max-h-[9999px] mb-1 opacity-100' : 'max-h-0 opacity-0')}>
                   {group.items.map(item => (
                     <button key={item.id} onClick={() => openItemView(item)}
-                      className={clsx('w-full text-left px-2 py-1.5 rounded-lg text-[9px] font-bold truncate transition-all flex items-center gap-1.5',
+                      className={clsx('w-full text-left px-2 py-1.5 rounded-lg text-[9px] font-bold transition-all flex items-start gap-1.5',
                         viewItemId === item.id ? 'bg-blue-100 text-[#1E3A8A]' : 'text-slate-500 hover:bg-slate-50')}>
-                      {item.item_code}
+                      <div className="flex flex-col min-w-0 flex-1">
+                        <span className="truncate font-bold">{item.item_code}</span>
+                        <span className="text-[8px] font-medium text-slate-400 truncate leading-tight mt-0.5">{item.nama_eviden}</span>
+                      </div>
                       {/* ✅ Badge deadline di sidebar */}
                       {item.deadline && (() => {
                         const diff = Math.ceil((new Date(item.deadline!).getTime() - Date.now()) / 86400000);
@@ -474,7 +484,6 @@ export default function UnitPage() {
                     </button>
                   ))}
                 </div>
-              )}
             </div>
           );
         })}
@@ -693,7 +702,7 @@ export default function UnitPage() {
       {showMobileSidebar && (
         <div className="fixed inset-0 z-[100] lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowMobileSidebar(false)} />
-          <div className="absolute left-0 inset-y-0 w-64 bg-white shadow-2xl flex flex-col"><SidebarContent /></div>
+          <div className="absolute left-0 inset-y-0 w-72 bg-white shadow-2xl flex flex-col"><SidebarContent /></div>
         </div>
       )}
 
@@ -769,7 +778,7 @@ export default function UnitPage() {
 
         {/* Sidebar */}
         <div className={clsx('hidden lg:flex flex-shrink-0 bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden flex-col transition-all duration-300',
-          treeCollapsed ? 'w-14' : 'w-52 2xl:w-56')}>
+          treeCollapsed ? 'w-14' : 'w-64 2xl:w-72')}>
           <SidebarContent compact={treeCollapsed} />
         </div>
 
@@ -867,7 +876,7 @@ export default function UnitPage() {
                       return { diff, isPast: diff < 0, isUrgent: diff <= 3 };
                     })() : null;
                     return (
-                      <tr key={item.id} onClick={() => openDetail(item)} onDoubleClick={() => openItemView(item)}
+                      <tr key={item.id} onClick={() => openItemView(item)}
                         className={clsx('hover:bg-[#F8F9FB] transition-colors cursor-pointer group', detailItem?.id === item.id && 'bg-blue-50/60')}>
                         <td className="px-4 py-3 pl-5">
                           <div className="flex items-center gap-3 min-w-0">

@@ -591,54 +591,62 @@ export default function NotifikasiPage() {
                       </div>
                     )}
 
-                    {/* Edit form */}
-                    {isEditing && editState && (
-                      <div className="px-5 pb-4 space-y-3">
-                        <div className="grid sm:grid-cols-2 gap-3">
-                          <div>
-                            <label className="block text-xs font-medium text-slate-500 mb-1">
-                              Target tanggal audit
-                            </label>
-                            <input
-                              type="date"
-                              value={editState.target_date}
-                              onChange={e => setEditState(s => s ? { ...s, target_date: e.target.value } : s)}
-                              className="text-sm border border-slate-200 rounded-md px-3 py-2 bg-white w-full focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/30 focus:border-[#1E3A8A]"
-                            />
+                    {/* Edit form – animated accordion */}
+                    <div className={clsx(
+                      'grid transition-all duration-200 ease-in-out',
+                      isEditing ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0 pointer-events-none',
+                    )}>
+                      <div className="overflow-hidden">
+                        <div className="border-t border-slate-200 px-5 py-4 bg-white">
+                          <p className="text-xs font-semibold text-[#1E3A8A] flex items-center gap-1.5 mb-3">
+                            <Calendar size={13} />
+                            {unit.target_date ? 'Edit target deadline' : 'Set target deadline'}
+                          </p>
+                          <div className="grid sm:grid-cols-2 gap-3 mb-3">
+                            <div>
+                              <label className="block text-xs font-medium text-slate-500 mb-1">
+                                Tanggal target audit
+                              </label>
+                              <input
+                                type="date"
+                                value={editState?.target_date ?? ''}
+                                onChange={e => setEditState(s => s ? { ...s, target_date: e.target.value } : s)}
+                                className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white w-full focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/25 focus:border-[#1E3A8A] transition-colors"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-500 mb-1">
+                                Keterangan <span className="text-slate-400 font-normal">(opsional)</span>
+                              </label>
+                              <input
+                                type="text"
+                                value={editState?.keterangan ?? ''}
+                                onChange={e => setEditState(s => s ? { ...s, keterangan: e.target.value } : s)}
+                                placeholder="Contoh: Audit eksternal semester 1"
+                                className="text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white w-full placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/25 focus:border-[#1E3A8A] transition-colors"
+                              />
+                            </div>
                           </div>
-                          <div>
-                            <label className="block text-xs font-medium text-slate-500 mb-1">
-                              Keterangan <span className="text-slate-400 font-normal">(opsional)</span>
-                            </label>
-                            <input
-                              type="text"
-                              value={editState.keterangan}
-                              onChange={e => setEditState(s => s ? { ...s, keterangan: e.target.value } : s)}
-                              placeholder="Contoh: Audit eksternal semester 1"
-                              className="text-sm border border-slate-200 rounded-md px-3 py-2 bg-white w-full focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/30 focus:border-[#1E3A8A]"
-                            />
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={handleSave}
+                              disabled={saving || !editState?.target_date}
+                              className="flex items-center gap-1.5 text-sm font-medium bg-[#1E3A8A] text-white px-4 py-2 rounded-lg hover:bg-[#1e40af] disabled:opacity-50 disabled:cursor-not-allowed transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A]/30"
+                            >
+                              <Save size={14} />
+                              {saving ? 'Menyimpan…' : 'Simpan'}
+                            </button>
+                            <button
+                              onClick={() => setEditState(null)}
+                              className="flex items-center gap-1.5 text-sm text-slate-600 px-4 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E3A8A]/30"
+                            >
+                              <X size={14} /> Batal
+                            </button>
                           </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            onClick={handleSave}
-                            disabled={saving || !editState.target_date}
-                            className="flex items-center gap-1.5 text-sm bg-[#1E3A8A] text-white px-4 py-2 rounded-md hover:bg-blue-800 disabled:opacity-50 transition-colors"
-                          >
-                            <Save size={14} />
-                            {saving ? 'Menyimpan…' : 'Simpan'}
-                          </button>
-                          <button
-                            onClick={() => setEditState(null)}
-                            className="flex items-center gap-1.5 text-sm text-slate-600 px-4 py-2 rounded-md border border-slate-200 hover:bg-slate-50 transition-colors"
-                          >
-                            <X size={14} /> Batal
-                          </button>
                         </div>
                       </div>
-                    )}
-
-                    {/* Delete confirm */}
+                    </div>
+                                        {/* Delete confirm */}
                     {isConfirm && (
                       <div className="px-5 pb-4">
                         <div className="flex items-start gap-3 p-3 bg-red-50 rounded-md border border-red-100">

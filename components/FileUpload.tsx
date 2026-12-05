@@ -67,7 +67,10 @@ export default function FileUpload({
   file_urls = [], onComplete, onBusyChange, onDone,
 }: Props) {
   const [busy, setBusy]               = useState(false);
-  const [errors, setErrors]           = useState<string[]>([]);
+  const [errors, setErrors]           = useState<string[]>([]);
+  const [showToast, setShowToast] = useState(false);
+  useEffect(() => { if (errors.length > 0) { setShowToast(true); const t = setTimeout(() => setShowToast(false), 5000); return () => clearTimeout(t); } }, [errors]);
+  useEffect(() => { if (errors.length > 0) { const t = setTimeout(() => setErrors([]), 5000); return () => clearTimeout(t); } }, [errors]);
   const [queue, setQueue]             = useState<QueueItem[]>([]);
   const [dragActive, setDragActive]   = useState(false);
   const [showPreview, setShowPreview] = useState<string | null>(null);
@@ -356,11 +359,35 @@ export default function FileUpload({
         </div>
       )}
 
-      {/* ── Pesan kesalahan ───────────────────────────────────────────────── */}
+      {/* ── Pesan kesalahan (in-modal) */}
       {errors.length > 0 && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1">
           {errors.map((m, i) => (
             <p key={i} className="text-[11px] font-bold text-rose-700 flex items-start gap-2"><AlertCircle size={13} className="mt-0.5 flex-shrink-0" />{m}</p>
+          ))}
+        </div>
+      )}
+
+      {/* ── Pesan kesalahan ───────────────────────────────────────────────── */}
+      {showToast && errors.length > 0 && (
+        <div className="fixed top-5 right-5 z-[500] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+          {errors.map((m, i) => (
+            <div key={i} className="pointer-events-auto flex items-start gap-3 bg-white border border-rose-200 shadow-xl rounded-2xl px-4 py-3">
+              <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-rose-500" />
+              <p className="text-[12px] font-bold text-rose-700 leading-snug">{m}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Toast Notifikasi Error */}
+      {showToast && errors.length > 0 && (
+        <div className="fixed top-5 right-5 z-[500] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+          {errors.map((m, i) => (
+            <div key={i} className="pointer-events-auto flex items-start gap-3 bg-white border border-rose-200 shadow-xl rounded-2xl px-4 py-3">
+              <AlertCircle size={16} className="mt-0.5 flex-shrink-0 text-rose-500" />
+              <p className="text-[12px] font-bold text-rose-700 leading-snug">{m}</p>
+            </div>
           ))}
         </div>
       )}

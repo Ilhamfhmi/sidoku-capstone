@@ -235,7 +235,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
               {UP_CATEGORIES.map(cat => (
                 // ✅ FolderCard sekarang bisa diklik → navigasi ke unit/UP dengan kategori
-                <Link key={cat.code} href={`/unit/UP`}>
+                <Link key={cat.code} href={`/unit/UP?cat=${cat.code}`}>
                   <FolderCard cat={cat} stat={data.UP.categories[cat.code]} />
                 </Link>
               ))}
@@ -249,7 +249,7 @@ export default function DashboardPage() {
             </p>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
               {UK_CATEGORIES.map(cat => (
-                <Link key={cat.code} href={`/unit/UK`}>
+                <Link key={cat.code} href={`/unit/UK?cat=${cat.code}`}>
                   <FolderCard cat={cat} stat={data.UK.categories[cat.code]} />
                 </Link>
               ))}
