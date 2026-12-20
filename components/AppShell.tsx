@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Search, Menu, X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
@@ -14,6 +14,15 @@ const STORAGE_KEY = 'sidoku_sidebar_collapsed';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [headerQuery, setHeaderQuery] = useState('');
+
+  function handleHeaderSearch(e: React.FormEvent) {
+    e.preventDefault();
+    const q = headerQuery.trim();
+    const targetUnit = pathname.startsWith('/unit/UK') ? '/unit/UK' : '/unit/UP';
+    router.push(q ? `${targetUnit}?q=${encodeURIComponent(q)}` : targetUnit);
+  }
 
   // collapsed  -> hanya berlaku di desktop (lg ke atas): sidebar jadi mode ikon
   // mobileOpen -> hanya berlaku di mobile/tablet: sidebar jadi drawer
@@ -151,7 +160,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </button>
 
             {/* Search */}
-            <div className="flex-1 max-w-md hidden sm:block">
+            <form onSubmit={handleHeaderSearch} className="flex-1 max-w-md hidden sm:block">
               <div className="relative">
                 <Search
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300"
@@ -159,11 +168,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 />
                 <input
                   type="text"
+                  value={headerQuery}
+                  onChange={e => setHeaderQuery(e.target.value)}
                   placeholder="Cari dokumen, item, atau folder..."
-                  className="w-full bg-[#F8F9FB] border border-[#E9ECEF] rounded-lg py-2 pl-10 pr-4 text-[13px] font-medium placeholder:text-slate-300 focus:ring-2 focus:ring-[#1E3A8A]/10 outline-none"
+                  className="w-full bg-[#F8F9FB] border border-[#E9ECEF] rounded-lg py-2 pl-10 pr-8 text-[13px] font-medium placeholder:text-slate-300 focus:ring-2 focus:ring-[#1E3A8A]/10 outline-none"
                 />
+                {headerQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setHeaderQuery('')}
+                    aria-label="Hapus pencarian"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
-            </div>
+            </form>
           </div>
 
           <HeaderActions />
