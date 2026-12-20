@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import {
@@ -9,6 +9,7 @@ import {
   CheckCircle2, LayoutGrid, Menu, ArrowLeft, Pencil, Trash2, Plus,
   ExternalLink, Download, RefreshCw, AlertTriangle,
   MessageSquare, CalendarDays, Send, Clock, Calendar, PanelLeftClose, PanelLeftOpen,
+  PanelRightClose, PanelRightOpen,
   ChevronLeft, File as FileIcon
 } from 'lucide-react';
 import FileUpload from '@/components/FileUpload';
@@ -102,6 +103,8 @@ function FormatBadge({ fmt }: { fmt: string }) {
 function matchFormat(fmt: string, f: string) {
   const s = (fmt || '').toLowerCase();
   if (f === 'Video') return s.includes('mp4') || s.includes('mpeg');
+  if (f === 'Excel') return s.includes('excel') || s.includes('xls') || s.includes('xlsx') || s.includes('csv') || s.includes('sheet') || s.includes('spreadsheet');
+  if (f === 'JPEG') return s.includes('jpeg') || s.includes('jpg') || s.includes('png');
   return s.includes(f.toLowerCase());
 }
 
@@ -119,6 +122,12 @@ export default function UnitPage() {
   const [statusFilter, setStatusFilter]         = useState<'all' | 'missing' | 'partial' | 'done'>('all');
   const [formatFilter, setFormatFilter]         = useState<'all' | 'PDF' | 'JPEG' | 'Excel' | 'Video'>('all');
   const [treeCollapsed, setTreeCollapsed]       = useState(false);
+  const [treeWidth, setTreeWidth]               = useState(260);
+  const [detailCollapsed, setDetailCollapsed]   = useState(false);
+  const [detailWidth, setDetailWidth]           = useState(272);
+  const [resizingSide, setResizingSide]         = useState<'left' | 'right' | null>(null);
+  const dragStartRef = useRef<{ x: number; width: number }>({ x: 0, width: 0 });
+  const appliedItemParamRef = useRef<string | null>(null);
   const [uploadBusy, setUploadBusy]             = useState(false);
   const [expandedCats, setExpandedCats]         = useState<Set<string>>(new Set([CATEGORIES[0].code]));
   const [showUploadPanel, setShowUploadPanel]   = useState(false);
@@ -187,10 +196,72 @@ export default function UnitPage() {
       setSelectedCatCode(cat);
       setExpandedCats(new Set([cat]));
     }
+    const q = searchParams.get('q');
+    if (q !== null) {
+      setSearchQuery(q);
+      if (q.trim()) setViewItemId(null);
+    }
   }, [searchParams, unitId]);
   useEffect(() => {
-    try { setTreeCollapsed(localStorage.getItem('sidoku_tree_collapsed') === '1'); } catch {}
+    const itemCode = searchParams.get('item');
+    if (!itemCode) {
+      appliedItemParamRef.current = null;
+      return;
+    }
+    if (items.length === 0 || appliedItemParamRef.current === `${unitId}:${itemCode}`) return;
+    const target = items.find(i => i.item_code === itemCode || String(i.id) === itemCode);
+    if (target) {
+      appliedItemParamRef.current = `${unitId}:${itemCode}`;
+      setSelectedCatCode(target.category_code);
+      setExpandedCats(new Set([target.category_code]));
+      setViewItemId(target.id);
+      openDetail(target);
+      setMobileView('table');
+    }
+  }, [searchParams, items, unitId]);
+  useEffect(() => {
+    try {
+      setTreeCollapsed(localStorage.getItem('sidoku_tree_collapsed') === '1');
+      setDetailCollapsed(localStorage.getItem('sidoku_detail_collapsed') === '1');
+      const tw = Number(localStorage.getItem('sidoku_tree_width'));
+      if (tw >= 200 && tw <= 520) setTreeWidth(tw);
+      const dw = Number(localStorage.getItem('sidoku_detail_width'));
+      if (dw >= 220 && dw <= 460) setDetailWidth(dw);
+    } catch {}
   }, []);
+  useEffect(() => {
+    if (!resizingSide) return;
+    const onMove = (e: MouseEvent) => {
+      const dx = e.clientX - dragStartRef.current.x;
+      if (resizingSide === 'left') {
+        const next = Math.min(520, Math.max(200, dragStartRef.current.width + dx));
+        setTreeWidth(next);
+      } else {
+        const next = Math.min(460, Math.max(220, dragStartRef.current.width - dx));
+        setDetailWidth(next);
+      }
+    };
+    const onUp = () => {
+      setResizingSide(prev => {
+        if (prev === 'left') {
+          setTreeWidth(w => { try { localStorage.setItem('sidoku_tree_width', String(w)); } catch {} return w; });
+        } else if (prev === 'right') {
+          setDetailWidth(w => { try { localStorage.setItem('sidoku_detail_width', String(w)); } catch {} return w; });
+        }
+        return null;
+      });
+    };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => {
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+  }, [resizingSide]);
 
   const categoryGroups = useMemo<CategoryGroup[]>(() =>
     CATEGORIES.map(cat => ({ code: cat.code, name: cat.label, items: items.filter(i => i.category_code === cat.code) })),
@@ -416,6 +487,18 @@ export default function UnitPage() {
       return next;
     });
   }
+  function toggleDetail() {
+    setDetailCollapsed(prev => {
+      const next = !prev;
+      try { localStorage.setItem('sidoku_detail_collapsed', next ? '1' : '0'); } catch {}
+      return next;
+    });
+  }
+  function startResize(side: 'left' | 'right', e: React.MouseEvent) {
+    e.preventDefault();
+    dragStartRef.current = { x: e.clientX, width: side === 'left' ? treeWidth : detailWidth };
+    setResizingSide(side);
+  }
 
   const SidebarContent = ({ compact = false }: { compact?: boolean }) => (
     <>
@@ -467,15 +550,14 @@ export default function UnitPage() {
                 <span className="text-[10px] font-black truncate leading-tight flex-1">{group.code} {group.name}</span>
                 <span className={clsx('text-[9px] font-black flex-shrink-0', isActive ? 'text-white/70' : catStatusColor(pct))}>{pct}%</span>
               </button>
-              <div className={clsx('ml-5 space-y-0.5 overflow-hidden transition-all duration-300 ease-in-out', isExpanded ? 'max-h-[9999px] mb-1 opacity-100' : 'max-h-0 opacity-0')}>
+              <div className={clsx('ml-4 space-y-0.5 overflow-hidden transition-all duration-300 ease-in-out', isExpanded ? 'max-h-[9999px] mb-1 opacity-100' : 'max-h-0 opacity-0')}>
                   {group.items.map(item => (
-                    <button key={item.id} onClick={() => openItemView(item)}
-                      className={clsx('w-full text-left px-2 py-1.5 rounded-lg text-[9px] font-bold transition-all flex items-start gap-1.5',
-                        viewItemId === item.id ? 'bg-blue-100 text-[#1E3A8A]' : 'text-slate-500 hover:bg-slate-50')}>
-                      <div className="flex flex-col min-w-0 flex-1">
-                        <span className="truncate font-bold">{item.item_code}</span>
-                        <span className="text-[8px] font-medium text-slate-400 truncate leading-tight mt-0.5">{item.nama_eviden}</span>
-                      </div>
+                    <button key={item.id} onClick={() => openItemView(item)} title={item.nama_eviden}
+                      className={clsx('w-full text-left px-2 py-1.5 rounded-lg text-[10px] font-semibold transition-all flex items-center gap-1.5',
+                        viewItemId === item.id ? 'bg-blue-100 text-[#1E3A8A]' : 'text-slate-600 hover:bg-slate-50')}>
+                      <FileIcon size={11} className={clsx('flex-shrink-0',
+                        item.status === 'done' ? 'text-emerald-500' : item.status === 'partial' ? 'text-amber-500' : 'text-slate-300')} />
+                      <span className="truncate flex-1 leading-snug">{item.nama_eviden}</span>
                       {/* ✅ Badge deadline di sidebar */}
                       {item.deadline && (() => {
                         const diff = Math.ceil((new Date(item.deadline!).getTime() - Date.now()) / 86400000);
@@ -735,7 +817,7 @@ export default function UnitPage() {
         <div className="relative flex-1 min-w-0 sm:min-w-[16rem]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300" size={14} />
           <input type="text" placeholder="Cari nama atau kode item eviden di seluruh unit..." value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
+            onChange={e => { setSearchQuery(e.target.value); if (viewItemId !== null) setViewItemId(null); }}
             className="w-full bg-[#F8F9FB] border border-[#E9ECEF] rounded-xl py-2.5 pl-9 pr-9 text-xs font-bold focus:ring-2 focus:ring-[#1E3A8A]/10 outline-none" />
           {searchQuery && (
             <button onClick={() => setSearchQuery('')} aria-label="Hapus pencarian"
@@ -743,7 +825,7 @@ export default function UnitPage() {
           )}
         </div>
         <div className="relative flex-shrink-0 xl:w-44">
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value as typeof statusFilter)} aria-label="Filter status"
+          <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value as typeof statusFilter); if (viewItemId !== null) setViewItemId(null); }} aria-label="Filter status"
             className={clsx('w-full appearance-none bg-[#F8F9FB] border rounded-xl py-2.5 pl-3.5 pr-9 text-xs font-bold outline-none cursor-pointer focus:ring-2 focus:ring-[#1E3A8A]/10',
               statusFilter !== 'all' ? 'border-[#1E3A8A]/40 text-[#1E3A8A]' : 'border-[#E9ECEF] text-slate-500')}>
             <option value="all">Semua Status</option>
@@ -754,7 +836,7 @@ export default function UnitPage() {
           <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
         </div>
         <div className="relative flex-shrink-0 xl:w-40">
-          <select value={formatFilter} onChange={e => setFormatFilter(e.target.value as typeof formatFilter)} aria-label="Filter format"
+          <select value={formatFilter} onChange={e => { setFormatFilter(e.target.value as typeof formatFilter); if (viewItemId !== null) setViewItemId(null); }} aria-label="Filter format"
             className={clsx('w-full appearance-none bg-[#F8F9FB] border rounded-xl py-2.5 pl-3.5 pr-9 text-xs font-bold outline-none cursor-pointer focus:ring-2 focus:ring-[#1E3A8A]/10',
               formatFilter !== 'all' ? 'border-[#1E3A8A]/40 text-[#1E3A8A]' : 'border-[#E9ECEF] text-slate-500')}>
             <option value="all">Semua Format</option>
@@ -774,13 +856,27 @@ export default function UnitPage() {
       </div>
 
       {/* 3-column layout */}
-      <div className="flex gap-4 flex-1 min-h-0">
+      <div className="flex gap-2 lg:gap-1 flex-1 min-h-0">
 
         {/* Sidebar */}
-        <div className={clsx('hidden lg:flex flex-shrink-0 bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden flex-col transition-all duration-300',
-          treeCollapsed ? 'w-14' : 'w-64 2xl:w-72')}>
+        <div
+          style={treeCollapsed ? undefined : { width: `${treeWidth}px` }}
+          className={clsx('hidden lg:flex flex-shrink-0 bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden flex-col',
+            resizingSide === 'left' ? '' : 'transition-all duration-300',
+            treeCollapsed && 'w-14')}>
           <SidebarContent compact={treeCollapsed} />
         </div>
+
+        {/* Drag handle sidebar kiri */}
+        {!treeCollapsed && (
+          <div
+            onMouseDown={e => startResize('left', e)}
+            title="Geser untuk mengatur lebar sidebar direktori"
+            className="hidden lg:flex w-2 flex-shrink-0 cursor-col-resize items-center justify-center group select-none">
+            <div className={clsx('w-0.5 h-12 rounded-full transition-colors',
+              resizingSide === 'left' ? 'bg-[#1E3A8A]' : 'bg-slate-200 group-hover:bg-[#1E3A8A]/60')} />
+          </div>
+        )}
 
         {/* Main table */}
         <div className={clsx('flex-1 min-w-0 flex flex-col gap-3', mobileView === 'detail' ? 'hidden lg:flex' : 'flex')}>
@@ -957,8 +1053,24 @@ export default function UnitPage() {
           </>)}
         </div>
 
+        {/* Drag handle panel kanan */}
+        {!detailCollapsed && (
+          <div
+            onMouseDown={e => startResize('right', e)}
+            title="Geser untuk mengatur lebar panel detail"
+            className="hidden lg:flex w-2 flex-shrink-0 cursor-col-resize items-center justify-center group select-none">
+            <div className={clsx('w-0.5 h-12 rounded-full transition-colors',
+              resizingSide === 'right' ? 'bg-[#1E3A8A]' : 'bg-slate-200 group-hover:bg-[#1E3A8A]/60')} />
+          </div>
+        )}
+
         {/* ── Panel Kanan ──────────────────────────────────────────────────── */}
-        <div className={clsx('flex-col gap-4 lg:w-64 2xl:w-72 lg:flex-shrink-0', mobileView === 'detail' ? 'flex w-full lg:w-64 2xl:w-72' : 'hidden lg:flex')}>
+        <div
+          style={detailCollapsed ? undefined : { width: `${detailWidth}px` }}
+          className={clsx('flex-col gap-4 lg:flex-shrink-0',
+            resizingSide === 'right' ? '' : 'transition-all duration-300',
+            detailCollapsed && 'lg:w-12',
+            mobileView === 'detail' ? 'flex w-full' : 'hidden lg:flex')}>
           {mobileView === 'detail' && (
             <button onClick={() => { setMobileView('table'); setDetailItem(null); }}
               className="lg:hidden flex items-center gap-2 text-xs font-black text-slate-500 bg-white border border-[#E9ECEF] px-4 py-2.5 rounded-xl shadow-sm self-start">
@@ -969,12 +1081,19 @@ export default function UnitPage() {
           <div className="bg-white rounded-2xl border border-[#E9ECEF] shadow-sm overflow-hidden flex-1 flex flex-col">
             {/* Header + tabs */}
             <div className="border-b border-[#E9ECEF]">
-              <div className="px-4 py-3 flex items-center justify-between">
-                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Detail Folder</p>
-                {detailItem && <button onClick={() => { setDetailItem(null); setMobileView('table'); }} className="text-slate-300 hover:text-slate-500"><X size={14} /></button>}
+              <div className={clsx('flex items-center', detailCollapsed ? 'lg:justify-center py-3' : 'px-4 py-3 justify-between')}>
+                <p className={clsx('text-[10px] font-black text-slate-400 uppercase tracking-widest', detailCollapsed && 'lg:hidden')}>Detail Folder</p>
+                <div className="flex items-center gap-1">
+                  {detailItem && !detailCollapsed && <button onClick={() => { setDetailItem(null); setMobileView('table'); }} className="text-slate-300 hover:text-slate-500"><X size={14} /></button>}
+                  <button onClick={toggleDetail} aria-label={detailCollapsed ? 'Perluas panel detail' : 'Ciutkan panel detail'}
+                    title={detailCollapsed ? 'Perluas panel detail' : 'Ciutkan panel detail'}
+                    className="hidden lg:flex w-7 h-7 items-center justify-center rounded-lg text-slate-400 hover:text-[#1E3A8A] hover:bg-slate-50 transition-colors">
+                    {detailCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+                  </button>
+                </div>
               </div>
               {/* ✅ Tabs hanya muncul jika ada item dipilih */}
-              {detailItem && (
+              {detailItem && !detailCollapsed && (
                 <div className="flex border-t border-[#F1F3F5]">
                   {[
                     { key: 'info'    as const, label: 'Info' },
@@ -990,7 +1109,7 @@ export default function UnitPage() {
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto">
+            <div className={clsx('flex-1 overflow-y-auto', detailCollapsed && 'lg:hidden')}>
               {detailItem ? (
                 <>
                   {/* ── Tab Info ──────────────────────────────────────────── */}
@@ -1343,14 +1462,16 @@ function ItemDetailView(p: ItemDetailViewProps) {
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2.5">Daftar File ({urls.length})</p>
           <div className="space-y-2">
             {urls.map((url, i) => (
-              <div key={url} className="flex items-center gap-3 px-3.5 py-3 rounded-xl border border-[#E9ECEF] hover:border-[#1E3A8A]/20 hover:bg-[#F8F9FB]/60 transition-all">
+              <div key={url} onClick={() => p.onPreview(url)} role="button" tabIndex={0}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.onPreview(url); } }}
+                className="flex items-center gap-3 px-3.5 py-3 rounded-xl border border-[#E9ECEF] hover:border-[#1E3A8A]/30 hover:bg-[#F8F9FB] transition-all cursor-pointer group">
                 <span className="text-[10px] font-black text-slate-300 w-4 text-right flex-shrink-0">{i + 1}</span>
                 <div className="w-9 h-9 rounded-lg bg-white border border-[#E9ECEF] flex items-center justify-center flex-shrink-0"><KindIcon url={url} /></div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-black text-[#1A1C1E] truncate">{fileNameOf(url)}</p>
-                  <p className="text-[9px] text-slate-400 font-medium uppercase">{fileNameOf(url).split('.').pop()}</p>
+                  <p className="text-[11px] font-black text-[#1A1C1E] group-hover:text-[#1E3A8A] truncate transition-colors">{fileNameOf(url)}</p>
+                  <p className="text-[9px] text-slate-400 font-medium uppercase">{fileNameOf(url).split('.').pop()} · klik untuk pratinjau</p>
                 </div>
-                <div className="flex items-center gap-1.5 flex-shrink-0">
+                <div className="flex items-center gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
                   <button onClick={() => p.onPreview(url)} title="Pratinjau" aria-label="Pratinjau" className={clsx(iconBtn, 'hover:text-[#1E3A8A] hover:bg-blue-50 hover:border-blue-200')}><Eye size={14} /></button>
                   <a href={url} target="_blank" rel="noopener noreferrer" title="Buka di tab baru" aria-label="Buka di tab baru" className={clsx(iconBtn, 'hover:text-[#1E3A8A] hover:bg-blue-50 hover:border-blue-200')}><ExternalLink size={14} /></a>
                   <a href={p.downloadUrl(url)} download title="Unduh" aria-label="Unduh" className={clsx(iconBtn, 'hover:text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200')}><Download size={14} /></a>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   FolderOpen,
@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   Clock,
   ChevronRight,
+  ChevronDown,
   Loader2,
   RefreshCw,
   Calendar,
   AlertTriangle
 } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { DownloadEvidenButton } from '@/components/DownloadEvidenButton';
 import { clsx } from 'clsx';
 
@@ -129,9 +131,9 @@ function FormatBadge({ fmt }: { fmt: string }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function DashboardPage() {
-  const [data, setData] = useState<DashboardData | null>(null);
+  const [allDocs, setAllDocs] = useState<DocRow[]>([]);
+  const [selectedYear, setSelectedYear] = useState<string>('all');
   const [loading, setLoading] = useState(true);
-  const year = new Date().getFullYear();
 
   useEffect(() => { fetchDashboard(); }, []);
 
@@ -143,23 +145,38 @@ export default function DashboardPage() {
         .from('audit_documents')
         .select('unit, category_code, category_name, item_code, nama_eviden, format_req, kebutuhan_file, tahun, is_uploaded, status');
       if (error || !docs) throw error;
-
-      const upDocs = docs.filter(d => d.unit === 'UP');
-      const ukDocs = docs.filter(d => d.unit === 'UK');
-      const UP = computeUnitStats(upDocs);
-      const UK = computeUnitStats(ukDocs);
-      const doneAll    = docs.filter(d => d.status === 'done').length;
-      const partialAll = docs.filter(d => d.status === 'partial').length;
-      const missingAll = docs.filter(d => d.status === 'missing').length;
-      const emptyItems = docs.filter(d => d.status === 'missing').slice(0, 10);
-
-      setData({ UP, UK, totalAll: docs.length, doneAll, partialAll, missingAll, emptyItems });
+      setAllDocs(docs);
     } catch (err) {
       console.error('Dashboard fetch error:', err);
     } finally {
       setLoading(false);
     }
   }
+
+  const availableYears = useMemo(() => {
+    const years = Array.from(
+      new Set(allDocs.map(d => (d.tahun ?? '').trim()).filter(Boolean))
+    );
+    return years.sort((a, b) => b.localeCompare(a, 'id', { numeric: true }));
+  }, [allDocs]);
+
+  const data = useMemo<DashboardData | null>(() => {
+    if (allDocs.length === 0 && loading) return null;
+    const docs = selectedYear === 'all'
+      ? allDocs
+      : allDocs.filter(d => (d.tahun ?? '').trim() === selectedYear);
+
+    const upDocs = docs.filter(d => d.unit === 'UP');
+    const ukDocs = docs.filter(d => d.unit === 'UK');
+    const UP = computeUnitStats(upDocs);
+    const UK = computeUnitStats(ukDocs);
+    const doneAll    = docs.filter(d => d.status === 'done').length;
+    const partialAll = docs.filter(d => d.status === 'partial').length;
+    const missingAll = docs.filter(d => d.status === 'missing').length;
+    const emptyItems = docs.filter(d => d.status === 'missing').slice(0, 10);
+
+    return { UP, UK, totalAll: docs.length, doneAll, partialAll, missingAll, emptyItems };
+  }, [allDocs, selectedYear, loading]);
 
   if (loading) {
     return (
@@ -192,11 +209,22 @@ export default function DashboardPage() {
           >
             <RefreshCw size={14} /> Refresh
           </button>
-          <div className="flex items-center gap-2 bg-white border border-[#E9ECEF] px-4 py-2.5 rounded-xl shadow-sm">
-            <Calendar size={14} className="text-slate-400" />
+          <label className="relative flex items-center gap-2 bg-white border border-[#E9ECEF] px-4 py-2.5 rounded-xl shadow-sm hover:bg-slate-50 transition-all cursor-pointer">
+            <Calendar size={14} className="text-slate-400 flex-shrink-0" />
             <span className="text-xs font-black text-[#1A1C1E]">Tahun</span>
-            <span className="text-xs font-black text-[#1E3A8A]">{year}</span>
-          </div>
+            <select
+              value={selectedYear}
+              onChange={e => setSelectedYear(e.target.value)}
+              aria-label="Filter tahun dashboard"
+              className="appearance-none bg-transparent pr-5 text-xs font-black text-[#1E3A8A] outline-none cursor-pointer"
+            >
+              <option value="all">Semua</option>
+              {availableYears.map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+            <ChevronDown size={13} className="text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+          </label>
           <DownloadEvidenButton />
         </div>
       </div>
@@ -312,7 +340,7 @@ export default function DashboardPage() {
                 // ✅ setiap item kosong bisa diklik → navigasi ke unit yang sesuai
                 <Link
                   key={item.item_code}
-                  href={`/unit/${item.unit}`}
+                  href={`/unit/${item.unit}?cat=${item.category_code}&item=${encodeURIComponent(item.item_code)}`}
                   className="flex items-center justify-between px-5 py-3.5 hover:bg-[#F8F9FB] transition-colors group"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -468,15 +496,29 @@ function ProgressRows({ unit, unitStats, categories }: {
   unitStats: UnitStats;
   categories: { code: string; label: string }[];
 }) {
+  const router = useRouter();
   return (
     <>
       {categories.map((cat, i) => {
         const c = unitStats.categories[cat.code];
         const pct = c?.percent ?? 0;
         return (
-          <tr key={`${unit}-${cat.code}`} className="hover:bg-[#F8F9FB] transition-colors">
+          <tr
+            key={`${unit}-${cat.code}`}
+            onClick={() => router.push(`/unit/${unit}?cat=${cat.code}`)}
+            title={`Buka ${unit} · ${cat.code} ${cat.label}`}
+            className="hover:bg-[#F8F9FB] transition-colors cursor-pointer group"
+          >
             {i === 0 && (
-              <td className="px-5 py-3 align-middle" rowSpan={categories.length}>
+              <td
+                className="px-5 py-3 align-middle hover:bg-blue-50/50 transition-colors cursor-pointer"
+                rowSpan={categories.length}
+                onClick={e => {
+                  e.stopPropagation();
+                  router.push(`/unit/${unit}`);
+                }}
+                title={`Buka ${unit === 'UP' ? 'Unit Pengolah' : 'Unit Kearsipan'} (${unit})`}
+              >
                 <div className="flex flex-col items-center gap-1.5">
                   <div className="w-8 h-8 rounded-lg bg-[#1E3A8A]/10 flex items-center justify-center">
                     <FolderOpen size={15} className="text-[#1E3A8A]" />
@@ -489,7 +531,7 @@ function ProgressRows({ unit, unitStats, categories }: {
               </td>
             )}
             <td className="px-4 py-3">
-              <p className="text-[11px] font-black text-[#1A1C1E]">{cat.code} {cat.label}</p>
+              <p className="text-[11px] font-black text-[#1A1C1E] group-hover:text-[#1E3A8A] transition-colors">{cat.code} {cat.label}</p>
               <p className="text-[9px] text-slate-400">{c?.total ?? 0} item</p>
             </td>
             <td className="px-4 py-3">
